@@ -4,7 +4,7 @@ Source: Lending Club accepted loans 2007–2018Q4 (Kaggle, `wordsforthewise/lend
 Column meanings: `LCDataDictionary.xlsx`, sheet `LoanStatNew`.
 
 ## Subset rule
-Keep a row only if **all** of these are true:
+Filters for rows --> what qualifies data to be included? I decided to only look at loans that fit the following criterion:
 - `term` = 36 months
 - `issue_d` year is 2013, 2014 or 2015
 - `loan_status` is final (see Default flag below). Drop `Current`, `Late`, `In Grace Period` and similar.
@@ -15,7 +15,6 @@ PD and LGD are estimated on the **2013–2014** vintages and backtested on **201
 PD may only use fields **known at origination** (✅). Post-origination fields (❌) are used **only** to compute the outcome or historical LGD, never as PD predictors.
 
 ## Raw columns kept
-
 | Column | Meaning | Raw format | Origination? | Used for |
 |---|---|---|---|---|
 | `id` | Unique loan ID | integer | ✅ | Primary key |
@@ -43,18 +42,16 @@ PD may only use fields **known at origination** (✅). Post-origination fields (
 | `collection_recovery_fee` | Fee paid to collect recoveries | number | ❌ | **LGD only** |
 
 ## Derived columns (computed by `etl.py`)
-
 | Column | Definition | Notes |
 |---|---|---|
 | `issue_date` | `issue_d` parsed to `YYYY-MM-01` | ISO date, so SQL can sort and filter it |
 | `vintage` | Year of `issue_date` | 2013 / 2014 = estimation, 2015 = backtest |
-| `fico` | (`fico_range_low` + `fico_range_high`) / 2 | Single score per loan |
+| `fico` | (`fico_range_low` + `fico_range_high`) / 2 | Gets a single score per loan |
 | `default_flag` | 1 if defaulted, 0 if fully paid | See mapping below |
-| `lgd` | 1 − (`recoveries` − `collection_recovery_fee`) / (`funded_amnt` − `total_rec_prncp`), defaulted loans only | Clip to [0, 1]. NULL for non-defaults. Skip rows where the denominator is 0. LGD is measured on the **balance outstanding at default**. |
+| `lgd` | 1 − (`recoveries` − `collection_recovery_fee`) / (`funded_amnt` − `total_rec_prncp`), defaulted loans only | Clipped to [0, 1]. NULL for non-defaults. Skip rows where the denominator is 0. LGD is measured on the **balance outstanding at default**. |
 | `outstanding_share` | (`funded_amnt` − `total_rec_prncp`) / `funded_amnt`, defaulted loans only | Share of principal still owed when the loan defaulted. NULL for non-defaults. Feeds the EAD factor. |
 
 ## Risk parameter tables (computed by `etl.py` from the 2013–2014 vintages only)
-
 | Table | Columns | Definition |
 |---|---|---|
 | `pd_table` | `grade`, `term`, `pd`, `n` | `pd` = mean `default_flag`; `n` = loan count |
@@ -66,14 +63,14 @@ PD may only use fields **known at origination** (✅). Post-origination fields (
 - Why: LGD is a fraction of the balance *outstanding at default*, so EAD must be that same balance, not the original funded amount. Using `funded_amnt` directly would overstate EL, because borrowers repay part of the principal before they default.
 
 ### Default flag mapping
-| `loan_status` | `default_flag` |
+| `loan_status`                              |`default_flag`|
 |---|---|
-| `Charged Off` | 1 |
-| `Default` | 1 |
+| `Charged Off`                                         | 1 |
+| `Default`                                             | 1 |
 | `Does not meet the credit policy. Status:Charged Off` | 1 |
-| `Fully Paid` | 0 |
-| `Does not meet the credit policy. Status:Fully Paid` | 0 |
-| anything else | row dropped |
+| `Fully Paid`                                          | 0 |
+| `Does not meet the credit policy. Status:Fully Paid`  | 0 |
+| anything else                               | row dropped |
 
 ## Deliberately excluded (leakage)
 These are known only after origination, so they are never PD inputs:
@@ -81,4 +78,4 @@ These are known only after origination, so they are never PD inputs:
 `recoveries`, `collection_recovery_fee` and `total_rec_prncp` are kept, but only for LGD.
 
 ## Also excluded
-`member_id`, `url`, `desc` (empty or unused). `emp_title` is free text with too many unique values for this project. `funded_amnt_inv` is the investor share of `funded_amnt`, and EAD uses the full funded amount.
+`member_id`, `url`, `desc` (empty or unused). `emp_title` is  text with too many unique values for this project. `funded_amnt_inv` is the investor share of `funded_amnt`, and EAD uses the full funded amount.

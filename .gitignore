@@ -4,3 +4,4 @@ data/raw/
 __pycache__/
 flask_session/
 .ipynb_checkpoints/
+explore.ipynb
