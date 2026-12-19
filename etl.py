@@ -14,6 +14,29 @@ def main():
     for chunk in reader:
         chunk = transform(chunk)
         chunk.to_sql("loans", conn, if_exists="append", index=False)
+
+    conn.execute("""
+    CREATE TABLE pd_table AS
+    SELECT grade, AVG(default_flag) AS pd, COUNT(*) AS n
+    FROM loans
+    WHERE vintage IN (2013, 2014)
+    GROUP BY grade
+    """)
+    conn.commit()
+
+    conn.execute("""
+    CREATE TABLE lgd_table AS
+    SELECT grade, AVG(lgd) AS lgd, AVG(outstanding_share) AS ead_factor, COUNT(*) AS n
+    FROM loans
+    WHERE vintage IN (2013, 2014) AND default_flag = 1
+    GROUP BY grade
+    """)
+    conn.commit()
+
+    for col in ["grade", "issue_date", "purpose", "addr_state"]:
+        conn.execute(f"CREATE INDEX idx_loans_{col} ON loans({col})")
+    conn.commit()
+
     conn.close()
 
 def transform(df):

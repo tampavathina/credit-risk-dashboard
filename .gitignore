@@ -1,6 +1,7 @@
 .venv/
 data/raw/
 *.db
+!data/sample_loan_data.db
 __pycache__/
 flask_session/
 .ipynb_checkpoints/
