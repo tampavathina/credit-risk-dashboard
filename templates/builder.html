@@ -1,0 +1,117 @@
+{#
+  Route: "/builder"  methods GET + POST  (login_required)
+  The form POSTs to /builder. Two submit buttons share name="action":
+      action == "preview"  -> recompute the preview and re-render this page
+      action == "save"     -> validate name, insert into portfolios, redirect to the new dashboard
+  Form field names (read with request.form.get / request.form.getlist):
+      name, grade (list), vintage (list), purpose (list), state (list), inc_min, inc_max, dti_max
+  An empty selection means "no restriction on that field".
+
+  Variables passed in:
+    options : dict with lists  grades, vintages, purposes, states   (values straight from loans)
+    filters : dict used to re-fill the form after a preview. Keys:
+        name (str), grades (list of str), vintages (list of str), purposes (list of str),
+        states (list of str), inc_min, inc_max, dti_max   (str or "")
+        -> on first GET pass empty lists / empty strings
+    preview : None, or dict with n_loans (int), exposure ($), el ($), el_pct (percent number)
+#}
+{% extends "layout.html" %}
+
+{% block title %}
+    Build Portfolio
+{% endblock %}
+
+{% block main %}
+    <h2 class="mb-4">Build a portfolio</h2>
+
+    <form action="/builder" method="post">
+
+        <div class="row g-4">
+
+            <div class="col-md-6">
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold" for="name">Portfolio name</label>
+                    <input autocomplete="off" class="form-control" id="name" name="name" placeholder="e.g. Prime debt consolidation" type="text" value="{{ filters['name'] }}">
+                </div>
+
+                <div class="mb-3">
+                    <div class="form-label fw-semibold">Grade</div>
+                    {% for g in options["grades"] %}
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" id="grade-{{ g }}" name="grade" type="checkbox" value="{{ g }}" {% if g in filters["grades"] %}checked{% endif %}>
+                            <label class="form-check-label" for="grade-{{ g }}">{{ g }}</label>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <div class="mb-3">
+                    <div class="form-label fw-semibold">Vintage (issue year)</div>
+                    {% for v in options["vintages"] %}
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" id="vintage-{{ v }}" name="vintage" type="checkbox" value="{{ v }}" {% if (v | string) in filters ["vintages"] %}checked{% endif %}>
+                            <label class="form-check-label" for="vintage-{{ v }}">{{ v }}</label>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col">
+                        <label class="form-label fw-semibold" for="inc_min">Min income ($)</label>
+                        <input class="form-control" id="inc_min" min="0" name="inc_min" type="number" value="{{ filters['inc_min'] }}">
+                    </div>
+                    <div class="col">
+                        <label class="form-label fw-semibold" for="inc_max">Max income ($)</label>
+                        <input class="form-control" id="inc_max" min="0" name="inc_max" type="number" value="{{ filters['inc_max'] }}">
+                    </div>
+                    <div class="col">
+                        <label class="form-label fw-semibold" for="dti_max">Max DTI</label>
+                        <input class="form-control" id="dti_max" min="0" name="dti_max" step="any" type="number" value="{{ filters['dti_max'] }}">
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label fw-semibold" for="purpose">Purpose</label>
+                <select class="form-select" id="purpose" multiple name="purpose" size="10">
+                    {% for p in options["purposes"] %}
+                        <option value="{{ p }}" {% if p in filters["purposes"] %}selected{% endif %}>{{ p | replace("_", " ") | title }}</option>
+                    {% endfor %}
+                </select>
+                <div class="form-text">Ctrl-click to pick several.</div>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label fw-semibold" for="state">State</label>
+                <select class="form-select" id="state" multiple name="state" size="10">
+                    {% for s in options["states"] %}
+                        <option value="{{ s }}" {% if s in filters["states"] %}selected{% endif %}>{{ s }}</option>
+                    {% endfor %}
+                </select>
+                <div class="form-text">Leave blank for all.</div>
+            </div>
+
+        </div>
+
+        <div class="mt-4">
+            <button class="btn btn-outline-primary" name="action" type="submit" value="preview">Preview</button>
+            <button class="btn btn-primary" name="action" type="submit" value="save">Save portfolio</button>
+        </div>
+
+    </form>
+
+    {% if preview %}
+        <div class="card mt-4">
+            <div class="card-body">
+                <h5 class="card-title">Preview</h5>
+                <div class="row text-center">
+                    <div class="col metric"><div class="label">Loans</div><div class="value">{{ "{:,}".format(preview["n_loans"]) }}</div></div>
+                    <div class="col metric"><div class="label">Exposure</div><div class="value">{{ preview["exposure"] | usd }}</div></div>
+                    <div class="col metric"><div class="label">Expected loss</div><div class="value">{{ preview["el"] | usd }}</div></div>
+                    <div class="col metric"><div class="label">EL % of exposure</div><div class="value">{{ preview["el_pct"] | pct }}</div></div>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+{% endblock %}

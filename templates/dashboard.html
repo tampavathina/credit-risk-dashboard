@@ -1,0 +1,171 @@
+{#
+  Route: "/portfolio/<int:portfolio_id>"  (login_required; check the portfolio belongs to the user)
+  Variables passed in:
+    portfolio : dict with  name (str)  and optionally  summary (str, e.g. "Grades A-C, 2015, CA/NY")
+    m         : dict of headline numbers
+        n_loans (int), exposure ($, float), avg_rate (percent number, exposure-weighted),
+        el ($, float, unstressed), el_pct (percent number, unstressed),
+        top5_share (percent number: share of exposure in the 5 largest states),
+        hhi (0-10000: sum of squared state shares of exposure, shares in percent)
+    by_grade   : list of dicts  {label, exposure, el}   one per grade present, A..G
+    by_purpose : list of dicts  {label, exposure}
+    by_state   : list of dicts  {label, exposure}       top 10 states by exposure
+  Stress slider: client-side only. PD x k scales EL linearly, so stressed EL = k * el.
+  (Approximation: ignores the cap of PD at 100%.)
+#}
+{% extends "layout.html" %}
+
+{% block title %}
+    {{ portfolio["name"] }}
+{% endblock %}
+
+{% block main %}
+    <div class="mb-4">
+        <h2 class="mb-1">{{ portfolio["name"] }}</h2>
+        {% if portfolio["summary"] %}
+            <div class="text-muted">{{ portfolio["summary"] }}</div>
+        {% endif %}
+    </div>
+
+    <!-- Headline numbers -->
+    <div class="row g-3 mb-4 text-center">
+        <div class="col-6 col-md">
+            <div class="card metric"><div class="card-body">
+                <div class="label">Loans</div>
+                <div class="value">{{ "{:,}".format(m["n_loans"]) }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md">
+            <div class="card metric"><div class="card-body">
+                <div class="label">Total exposure</div>
+                <div class="value">{{ m["exposure"] | usd }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md">
+            <div class="card metric"><div class="card-body">
+                <div class="label">Avg interest rate</div>
+                <div class="value">{{ m["avg_rate"] | pct }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md">
+            <div class="card metric"><div class="card-body">
+                <div class="label">Expected loss</div>
+                <div class="value" id="el-dollars">{{ m["el"] | usd }}</div>
+            </div></div>
+        </div>
+        <div class="col-6 col-md">
+            <div class="card metric"><div class="card-body">
+                <div class="label">EL % of exposure</div>
+                <div class="value" id="el-pct">{{ m["el_pct"] | pct }}</div>
+            </div></div>
+        </div>
+    </div>
+
+    <!-- Stress test -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5 class="card-title">Stress test</h5>
+            <p class="text-muted mb-2">Multiply every default probability (PD) by a factor and see expected loss recomputed.</p>
+            <label class="form-label" for="stress">PD multiplier: <strong id="stress-label">1.0&times;</strong></label>
+            <input class="form-range" id="stress" max="3" min="1" step="0.1" type="range" value="1">
+        </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="row g-4 mb-4">
+        <div class="col-md-6">
+            <div class="card"><div class="card-body">
+                <h6 class="card-title">Exposure by grade</h6>
+                <div class="chart-box"><canvas id="chart-grade"></canvas></div>
+            </div></div>
+        </div>
+        <div class="col-md-6">
+            <div class="card"><div class="card-body">
+                <h6 class="card-title">Expected loss by grade <span class="text-muted">(responds to stress)</span></h6>
+                <div class="chart-box"><canvas id="chart-el"></canvas></div>
+            </div></div>
+        </div>
+        <div class="col-md-6">
+            <div class="card"><div class="card-body">
+                <h6 class="card-title">Exposure by purpose</h6>
+                <div class="chart-box"><canvas id="chart-purpose"></canvas></div>
+            </div></div>
+        </div>
+        <div class="col-md-6">
+            <div class="card"><div class="card-body">
+                <h6 class="card-title">Top 10 states by exposure</h6>
+                <div class="chart-box"><canvas id="chart-state"></canvas></div>
+            </div></div>
+        </div>
+    </div>
+
+    <!-- Concentration -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5 class="card-title">Concentration</h5>
+            <div class="row text-center">
+                <div class="col metric">
+                    <div class="label">Top-5 states share of exposure</div>
+                    <div class="value">{{ m["top5_share"] | pct }}</div>
+                </div>
+                <div class="col metric">
+                    <div class="label">State HHI (0&ndash;10,000)</div>
+                    <div class="value">{{ "{:,.0f}".format(m["hhi"]) }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+    <script>
+        const byGrade = {{ by_grade | tojson }};
+        const byPurpose = {{ by_purpose | tojson }};
+        const byState = {{ by_state | tojson }};
+        const baseEL = {{ m["el"] | tojson }};
+        const exposure = {{ m["exposure"] | tojson }};
+
+        const money = (x) => x.toLocaleString("en-US", {style: "currency", currency: "USD"});
+
+        function bar(id, rows, key) {
+            return new Chart(document.getElementById(id), {
+                type: "bar",
+                data: {
+                    labels: rows.map(r => r.label),
+                    datasets: [{data: rows.map(r => r[key]), backgroundColor: "#537fbe"}]
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    plugins: {legend: {display: false}},
+                    scales: {y: {ticks: {callback: (v) => "$" + v.toLocaleString("en-US")}}}
+                }
+            });
+        }
+
+        bar("chart-grade", byGrade, "exposure");
+        const elChart = bar("chart-el", byGrade, "el");
+        bar("chart-state", byState, "exposure");
+
+        new Chart(document.getElementById("chart-purpose"), {
+            type: "doughnut",
+            data: {
+                labels: byPurpose.map(r => r.label),
+                datasets: [{data: byPurpose.map(r => r.exposure)}]
+            },
+            options: {maintainAspectRatio: false, plugins: {legend: {position: "right"}}}
+        });
+
+        // Stress slider: PD x k  =>  EL x k
+        const slider = document.getElementById("stress");
+        slider.addEventListener("input", () => {
+            const k = parseFloat(slider.value);
+            document.getElementById("stress-label").innerHTML = k.toFixed(1) + "&times;";
+            document.getElementById("el-dollars").textContent = money(baseEL * k);
+            document.getElementById("el-pct").textContent =
+                (exposure > 0 ? (baseEL * k / exposure * 100) : 0).toFixed(2) + "%";
+            elChart.data.datasets[0].data = byGrade.map(r => r.el * k);
+            elChart.update();
+        });
+    </script>
+{% endblock %}
