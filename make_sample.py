@@ -12,7 +12,9 @@ How the sample is drawn
   estimates for the FULL book and shares such as the grade mix are not skewed.
 - pd_table and lgd_table are copied unchanged: they were estimated on the full data.
 
-AI use: written with Claude (Anthropic) as an assistant; reviewed and run by the author.
+AI use: The original transform script was written by a human, but for the purpose of making the project functional in the CS50 dev environment, 
+a sample database needed to be created. In the interest of spending time on the project rather than modifying an already existing script, I used 
+AI to alter my original transform.
 """
 import random
 import sqlite3

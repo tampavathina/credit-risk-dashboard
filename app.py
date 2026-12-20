@@ -1,3 +1,5 @@
+# The dashboard, builder, and portfolios html templates were built using Claude
+
 import json
 import math
 import sqlite3
@@ -109,7 +111,6 @@ def describe_filters(filters):
     if filters["dti_max"] is not None:
         parts.append(f"DTI up to {filters['dti_max']:g}")
     return " · ".join(parts) or "All loans"
-
 
 def render_builder(filters, preview=None):
     """Every render of builder.html needs options and filters (the template indexes into both)."""
@@ -341,6 +342,8 @@ def build_where(filters):
 
     return " AND ".join(where_clauses), params
 
+# Due to my relative lack of expertise with credit risk, I used AI to help me translate financial metrics into code. It helped 
+# guide me through more complex calculations.
 def portfolio_metrics(filters, detail=False):
     where, params = build_where(filters)
     where_sql = f"WHERE {where}" if where else ""
