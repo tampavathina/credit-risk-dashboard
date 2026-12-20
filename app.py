@@ -211,6 +211,8 @@ def register():
     else:
         return render_template("register.html")
 
+# This function was Claude assisted. I used AI to help me translate financial metrics into code. It helped 
+# guide me through more complex calculations and the rendering of this data
 @app.route("/builder", methods=["GET", "POST"])
 @login_required
 def builder():
