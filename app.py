@@ -35,7 +35,14 @@ APP_DB_PATH = BASE / "data" / "app_user_data.db"
 # The loan database is opened read-only, so the app can never modify the loan data.
 loan_db = sqlite3.connect(f"{LOAN_DB_PATH.as_uri()}?mode=ro", uri=True, check_same_thread=False)
 loan_db.row_factory = sqlite3.Row
-user_db = sqlite3.connect(APP_DB_PATH, check_same_thread=False)
+
+# The sample database (make_sample.py) keeps a different share of each grade/vintage, so every
+# loan carries a sample_weight = how many real loans it stands for. Multiplying by it makes
+# counts, dollars and shares estimate the full book. The full database has no such column: weight 1.
+HAS_WEIGHT = any(row["name"] == "sample_weight" for row in loan_db.execute("PRAGMA table_info(loans)"))
+W = "loans.sample_weight" if HAS_WEIGHT else "1"
+
+user_db =sqlite3.connect(APP_DB_PATH, check_same_thread=False)
 user_db.row_factory = sqlite3.Row
 
 # Users and portfolios live in their own file, because etl.py deletes loan_data.db on every run.
@@ -342,10 +349,10 @@ def portfolio_metrics(filters, detail=False):
     # missing from a lookup table (its EL just counts as 0).
     grade_rows = loan_db.execute(f"""
         SELECT loans.grade,
-               COUNT(*),
-               SUM(loans.funded_amnt),
-               SUM(loans.int_rate * loans.funded_amnt),
-               SUM(pd_table.pd * lgd_table.lgd * lgd_table.ead_factor * loans.funded_amnt)
+               SUM({W}),
+               SUM({W} * loans.funded_amnt),
+               SUM({W} * loans.int_rate * loans.funded_amnt),
+               SUM({W} * pd_table.pd * lgd_table.lgd * lgd_table.ead_factor * loans.funded_amnt)
         FROM loans
         LEFT JOIN pd_table ON pd_table.grade = loans.grade
         LEFT JOIN lgd_table ON lgd_table.grade = loans.grade
@@ -354,7 +361,7 @@ def portfolio_metrics(filters, detail=False):
         ORDER BY loans.grade
     """, params).fetchall()
 
-    n_loans = sum(r[1] for r in grade_rows)
+    n_loans = int(round(sum(r[1] for r in grade_rows)))
     if n_loans == 0:
         return {"n_loans": 0, "exposure": 0.0, "avg_rate": 0.0, "el": 0.0, "el_pct": 0.0,
                 "top5_share": 0.0, "hhi": 0.0, "by_grade": [], "by_purpose": [], "by_state": []}
@@ -375,7 +382,7 @@ def portfolio_metrics(filters, detail=False):
     result["by_grade"] = [{"label": r[0], "exposure": r[2], "el": r[4] or 0} for r in grade_rows]
 
     purpose_rows = loan_db.execute(f"""
-        SELECT loans.purpose, SUM(loans.funded_amnt) AS exposure
+        SELECT loans.purpose, SUM({W} * loans.funded_amnt) AS exposure
         FROM loans {where_sql}
         GROUP BY loans.purpose
         ORDER BY exposure DESC
@@ -383,7 +390,7 @@ def portfolio_metrics(filters, detail=False):
     result["by_purpose"] = [{"label": p.replace("_", " ").title(), "exposure": e} for p, e in purpose_rows]
 
     state_rows = loan_db.execute(f"""
-        SELECT loans.addr_state, SUM(loans.funded_amnt) AS exposure
+        SELECT loans.addr_state, SUM({W} * loans.funded_amnt) AS exposure
         FROM loans {where_sql}
         GROUP BY loans.addr_state
         ORDER BY exposure DESC
