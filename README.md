@@ -1,6 +1,6 @@
 # CS50 Final Project - Credit Risk Dashboard
 
-#### Video Demo: <your YouTube URL>
+#### Video Demo: <[your YouTube URL](https://youtu.be/cfSp42TjB04)>
 
 #### Description:
 Equity markets have some of the lowest barriers to entry in the world. Once you turn 18, you can trade any number of equities, gaining a real-world understanding of public markets. For those interested in credit markets, however, that open accessibility doesn't exist. As a student interested in finance, I wanted to make a tool to explore credit, so I decided to make a credit dashboard that simulates the risk-to-reward relationship of different loan portfolios. This relationship is a key concept for anyone learning finance, and it was intuitive to me and easy to display.
